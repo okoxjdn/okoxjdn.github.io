@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>迈克尔逊干涉仪 — 交互实物3D</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#0e1014;font-family:'PingFang SC','Microsoft YaHei',sans-serif}
+canvas{display:block}
+#ui{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:20;display:flex;gap:6px;align-items:center;pointer-events:none;flex-wrap:wrap;justify-content:center}
+#ui>*{pointer-events:auto}
+.btn{padding:5px 12px;font-size:11px;background:rgba(255,255,255,0.06);color:#bbb;border:1px solid rgba(255,255,255,0.09);border-radius:4px;cursor:pointer;transition:0.25s;font-family:inherit}
+.btn:hover{background:rgba(255,255,255,0.13);color:#fff}
+.btn.on{background:rgba(255,60,60,0.18);border-color:#ff4444;color:#fff}
+.btn.on2{background:rgba(60,255,120,0.12);border-color:#44ff88;color:#fff}
+#sub{position:fixed;bottom:62px;left:50%;transform:translateX(-50%);color:rgba(255,255,255,0.15);font-size:10px;z-index:10;pointer-events:none;text-align:center;line-height:1.5;font-family:inherit}
+#help{position:fixed;top:10px;right:14px;color:rgba(255,255,255,0.12);font-size:10px;z-index:10;pointer-events:none;text-align:right;line-height:1.5}
+.wheel-panel{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:15;display:flex;gap:20px;background:rgba(0,0,0,0.55);padding:8px 18px;border-radius:8px;border:1px solid rgba(255,255,255,0.05);backdrop-filter:blur(6px);pointer-events:none;align-items:center}
+.wheel-panel>*{pointer-events:auto}
+.wheel-item{display:flex;flex-direction:column;align-items:center;gap:2px}
+.wheel-item label{color:rgba(255,255,255,0.3);font-size:10px;letter-spacing:1px}
+.wheel-item .val{color:rgba(255,255,255,0.2);font-size:9px;font-family:monospace}
+.knob-grp{display:flex;gap:10px;border-left:1px solid rgba(255,255,255,0.06);padding-left:14px;margin-left:6px}
+.knob-grp label{color:rgba(255,255,255,0.25);font-size:9px;letter-spacing:0.5px}
+.knob-grp .row{display:flex;gap:6px;align-items:center}
+.knob-grp .row span{color:rgba(255,255,255,0.15);font-size:9px;min-width:16px}
+.knob-grp input{width:55px;accent-color:#ff4444;cursor:pointer;height:10px}
+#tourOverlay{position:fixed;top:0;left:0;width:100%;height:100%;z-index:30;pointer-events:none;display:flex;justify-content:center;align-items:flex-end;padding-bottom:70px}
+#tourOverlay>div{pointer-events:none;background:rgba(0,0,0,0.7);border:1px solid rgba(255,100,60,0.3);border-radius:10px;padding:14px 26px;backdrop-filter:blur(6px);max-width:480px;text-align:center;transition:opacity 0.4s}
+#tourOverlay h3{color:#ff8866;font-size:15px;font-weight:400;letter-spacing:2px;margin-bottom:4px}
+#tourOverlay p{color:rgba(255,255,255,0.6);font-size:12px;line-height:1.6;margin:0}
+.tour-progress{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:31;display:flex;gap:8px;padding:6px 14px;background:rgba(0,0,0,0.5);border-radius:6px}
+.tour-dot{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,0.15);transition:0.3s}
+.tour-dot.active{background:#ff8866;transform:scale(1.4)}
+.card{position:fixed;z-index:25;background:rgba(160,200,235,0.1);border:1px solid rgba(140,200,240,0.3);border-radius:10px;padding:6px 12px;backdrop-filter:blur(5px);white-space:nowrap;transform:translate(-50%,-50%);opacity:0;transition:opacity 0.6s}
+.card .t{color:#b8daf0;font-size:12px;letter-spacing:1px;display:flex;align-items:baseline;gap:4px}
+.card .t span{color:rgba(255,255,255,0.25);font-size:9px}
+.card .d{color:rgba(255,255,255,0.22);font-size:9px;margin-top:1px;line-height:1.4}
+#arrowSvg{position:fixed;top:0;left:0;width:100%;height:100%;z-index:24;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="ui">
+  <button class="btn on" id="btnPower">⚡</button>
+  <button class="btn on2" id="btnBeam">━━</button>
+  <button class="btn on2" id="btnFringe">🌈</button>
+  <button class="btn on" id="btnLabels">🏷</button>
+  <button class="btn" id="btnReset">⟲</button>
+  <button class="btn on" id="btnCards">📋</button>
+  <span class="wheel-item"><label>粗动</label><input type="range" id="coarseSlider" min="0" max="5000" value="0" style="width:120px;accent-color:#ff4444;cursor:pointer"></span>
+	  <span class="wheel-item"><label>微动</label><input type="range" id="fineSlider" min="0" max="100000" value="0" style="width:120px;accent-color:#ff4444;cursor:pointer"></span>
+</div>
+
+<div class="wheel-panel" id="knobPanel">
+	<div class="wheel-item">
+	    <label>读数窗</label>
+	    <div style="color:rgba(255,255,255,0.5);font-size:13px;font-family:monospace;letter-spacing:2px" id="readoutDisplay">0.00000 mm</div>
+	  </div>
+  <div class="knob-grp">
+    <div style="display:flex;flex-direction:column;gap:2px">
+      <label>M₁ 固定镜</label>
+      <div class="row"><span>俯</span><input type="range" id="m1Pitch" min="0" max="100" value="50"><span>水</span><input type="range" id="m1Yaw" min="0" max="100" value="50"></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:2px">
+      <label>M₂ 移动镜</label>
+      <div class="row"><span>俯</span><input type="range" id="m2Pitch" min="0" max="100" value="50"><span>水</span><input type="range" id="m2Yaw" min="0" max="100" value="50"></div>
+    </div>
+  </div>
+</div>
+
+
+<div id="help">🖱 旋转 · 滚轮缩放 · 右键平移</div>
+<div id="tourOverlay" style="opacity:0;pointer-events:none"><div><h3 id="tourTitle"></h3><p id="tourDesc"></p></div></div>
+<div id="cardA" class="card"><div class="t">分光镜 <span>A</span></div><div class="d">核心部件，将入射激光一分为二</div></div>
+<div id="cardB" class="card"><div class="t">补偿板 <span>B</span></div><div class="d">精巧设计，补偿分光镜带来的光程差</div></div>
+<div id="cardM1" class="card"><div class="t">定镜 <span>M₁</span></div><div class="d">位置固定，提供参考光路反射</div></div>
+<div id="cardM2" class="card"><div class="t">动镜 <span>M₂</span></div><div class="d">可沿导轨精密移动，改变光程</div></div>
+<div id="cardScreen" class="card"><div class="t">干涉屏</div><div class="d">观察等倾干涉圆环条纹</div></div>
+<div id="cardLaser" class="card"><div class="t">激光光源</div><div class="d">波长 632.8nm 红色激光</div></div>
+<div id="cardScale" class="card"><div class="t">刻度主尺</div><div class="d">导轨旁毫米直尺，指示动镜整数毫米位置</div></div>
+<svg id="arrowSvg" style="position:fixed;top:0;left:0;width:100%;height:100%;z-index:24;pointer-events:none"></svg>
+
+<script type="importmap">{
+"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}
+}</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+const OA = 3.5;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0e1014);
+scene.fog = new THREE.Fog(0x0e1014, 35, 55);
+const cam = new THREE.PerspectiveCamera(30, innerWidth/innerHeight, 0.1, 80);
+cam.position.set(14, 10, 16);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
+document.body.prepend(renderer.domElement);
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(innerWidth, innerHeight);
+labelRenderer.domElement.style.position = 'fixed'; labelRenderer.domElement.style.top = '0';
+labelRenderer.domElement.style.left = '0'; labelRenderer.domElement.style.pointerEvents = 'none';
+document.body.prepend(labelRenderer.domElement);
+const controls = new OrbitControls(cam, renderer.domElement);
+controls.target.set(0, OA-0.5, 0); controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minDistance = 5; controls.maxDistance = 35; controls.maxPolarAngle = Math.PI/2.05;
+controls.update();
+scene.add(new THREE.AmbientLight(0x303050, 0.35));
+const key = new THREE.DirectionalLight(0xffeee0, 1.6);
+key.position.set(10,20,12); key.castShadow = true; key.shadow.mapSize.set(2048,2048); scene.add(key);
+scene.add(new THREE.DirectionalLight(0x8888dd, 0.5).position.set(-10,6,-12));
+scene.add(new THREE.DirectionalLight(0xffffff, 0.35).position.set(-6,2,14));
+scene.add(new THREE.DirectionalLight(0x88bbff, 0.2).position.set(0,4,18));
+const mat = (c, o={}) => new THREE.MeshStandardMaterial({color:c, roughness:o.r??0.5, metalness:o.m??0.1, envMapIntensity:o.e??0.5, ...o});
+const bm = (c, o={}) => new THREE.MeshBasicMaterial({color:c, ...o});
+const M = {
+  base: mat(0x363c44,{r:0.7,m:0.2}), baseT: mat(0x485058,{r:0.6,m:0.3}),
+  rail: mat(0xbcc4cc,{r:0.28,m:0.7,e:1.3}), railD: mat(0x707880,{r:0.35,m:0.6}),
+  rtop: mat(0xccd2d8,{r:0.22,m:0.65,e:1.2}),
+  ms: mat(0xc4cad0,{r:0.25,m:0.7,e:1.1}), md: mat(0x505860,{r:0.45,m:0.5}),
+  pg: mat(0x606870,{r:0.5,m:0.4}), kd: mat(0x404850,{r:0.35,m:0.5}),
+  ks: mat(0xb4bec8,{r:0.16,m:0.78,e:1.3}),
+  lb: mat(0x485058,{r:0.35,m:0.6}), lf: mat(0x32383e,{r:0.3,m:0.7}), lbz: mat(0x556068,{r:0.28,m:0.6}),
+  sf: mat(0x505858,{r:0.5,m:0.3}), sg: mat(0xdce4e0,{r:0.04,m:0,transparent:true,opacity:0.5}),
+  bsm: mat(0x586068,{r:0.4,m:0.5}),
+  mir: mat(0xc4dee8,{r:0.02,m:0.95,e:2.2}), mirB: mat(0x788088,{r:0.2,m:0.8}),
+  name: mat(0xd0d4d8,{r:0.3,m:0.2}), foot: mat(0x485058,{r:0.7,m:0.2}),
+};
+const brass=0xc8a84e; const bakelite=mat(0x4a3828,{r:0.6,m:0.05}); const bakeliteShiny=mat(0x5a4432,{r:0.4,m:0.1});
+
+function box(w,h,d,mt,p,r=null){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mt);
+  m.position.set(p[0],p[1],p[2]); m.castShadow=m.receiveShadow=true;
+  if(r) m.rotation.set(r[0],r[1],r[2]); return m;
+}
+function cyl(rt,rb,h,mt,p,R=null){
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,32),mt);
+  m.position.set(p[0],p[1],p[2]); m.castShadow=m.receiveShadow=true;
+  if(R) m.rotation.set(R[0],R[1],R[2]); return m;
+}
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(55,55), new THREE.MeshStandardMaterial({color:0x12161c,roughness:0.95,metalness:0}));
+ground.rotation.x=-Math.PI/2; ground.position.y=-0.05; ground.receiveShadow=true; scene.add(ground);
+const grid = new THREE.GridHelper(40,40,0x222a34,0x1a2028);
+grid.position.y=0; scene.add(grid);
+const inst = new THREE.Group(); scene.add(inst);
+
+// ==================== BUILD INSTRUMENT ====================
+// 1. Base
+inst.add(box(36,0.9,30,M.base,[1,0.5,0])); inst.add(box(35,0.12,29,M.baseT,[1,1.0,0]));
+inst.add(box(3.5,1.2,5,M.foot,[-14,0.6,-13])); inst.add(box(3.5,1.2,5,M.foot,[16,0.6,-13]));
+inst.add(box(3.5,1.2,5,M.foot,[-14,0.6,13])); inst.add(box(3.5,1.2,5,M.foot,[16,0.6,13]));
+[[-15.5,1.1,-14],[-15.5,1.1,14],[17.5,1.1,-14],[17.5,1.1,14]].forEach(p=>{
+  const ft=new THREE.Mesh(new THREE.CircleGeometry(0.1,8),mat(0x242424));
+  ft.position.set(p[0],p[1],p[2]); inst.add(ft);
+});
+// 2. Rail
+const railH=1.8, railBot=0.5, railTop=railBot+railH;
+inst.add(box(14,railH,5.5,M.rail,[1,railBot+railH/2,0]));
+inst.add(box(13.5,0.1,5.0,M.rtop,[1,railTop,0]));
+inst.add(box(13,0.06,0.15,M.railD,[1,railBot+railH/2,-2.9]));
+inst.add(box(13,0.06,0.15,M.railD,[1,railBot+railH/2,2.9]));
+for(let i=0;i<12;i++) inst.add(box(0.025,0.2,0.2,mat(0xffffff,{r:1,m:0}),[-4.5+i*0.9,railBot+railH/2,2.85]));
+// 刻度主尺 — 导轨侧面一把完整的金属直尺
+const rulerY=railTop+0.6;
+const scaleRulerGroup=new THREE.Group(); scaleRulerGroup.position.set(1,rulerY,2.45); inst.add(scaleRulerGroup);
+// 尺身本体
+const rulerBody=new THREE.Mesh(new THREE.BoxGeometry(12,0.35,0.08),mat(0xd0d4d8,{r:0.15,m:0.7}));
+rulerBody.position.set(0,0,0); scaleRulerGroup.add(rulerBody);
+// 刻度线
+for(let mm=0;mm<=100;mm++){
+  const isTen=mm%10===0; const isFive=mm%5===0&&!isTen;
+  const th=isTen?0.22:(isFive?0.16:0.10); const tw=isTen?0.008:0.005;
+  const tick=new THREE.Mesh(new THREE.BoxGeometry(tw,th,0.10),mat(0x222222));
+  tick.position.set(-5.5+mm*0.12,0.18,0); scaleRulerGroup.add(tick);
+}
+// 数字标签
+for(let n=0;n<=50;n+=5){
+  const d=document.createElement('div'); d.textContent=n.toString();
+  d.style.cssText='color:rgba(0,0,0,0.5);font-size:4px;font-family:monospace;pointer-events:none';
+  const lbl=new CSS2DObject(d);
+  lbl.position.set(-5.5+n*0.12,0.35,0); scaleRulerGroup.add(lbl);
+}
+// 动镜指示游标红线
+const indexRuler=new THREE.Mesh(new THREE.BoxGeometry(0.02,0.30,0.12),mat(0xcc2222));
+indexRuler.position.set(0,0.18,0); scaleRulerGroup.add(indexRuler);
+// 3. BS
+inst.add(cyl(0.5,0.55,OA-railTop,M.bsm,[0,railTop+(OA-railTop)/2,0]));
+inst.add(box(1.0,0.15,1.0,M.bsm,[0,railTop,0]));
+const bsGrp = new THREE.Group(); bsGrp.position.set(0,OA,0);
+const bsPlate = new THREE.Mesh(new THREE.BoxGeometry(2.2,2.5,0.25),M.bs);
+bsPlate.rotation.y=Math.PI/4; bsPlate.castShadow=bsPlate.receiveShadow=true; bsGrp.add(bsPlate);
+bsGrp.add(bsPlate); inst.add(bsGrp);
+// 4. CP — 在 BS 和 M₁ 之间（+z 方向）
+const cpZ=1.8;
+inst.add(cyl(0.4,0.45,OA-railTop,M.bsm,[0,railTop+(OA-railTop)/2,cpZ]));
+inst.add(box(0.8,0.12,0.8,M.bsm,[0,railTop,cpZ]));
+const cpGrp = new THREE.Group(); cpGrp.position.set(0,OA,cpZ);
+const cpPlate = new THREE.Mesh(new THREE.BoxGeometry(2.2,2.5,0.25),M.cp);
+cpPlate.rotation.y=Math.PI/4; cpPlate.castShadow=cpPlate.receiveShadow=true; cpGrp.add(cpPlate);
+const cpGlow = new THREE.Mesh(new THREE.EdgesGeometry(new THREE.BoxGeometry(2.2,2.5,0.25)),new THREE.LineBasicMaterial({color:0x88ddbb,transparent:true,opacity:0.15}));
+cpGlow.rotation.y=Math.PI/4; cpGrp.add(cpGlow); inst.add(cpGrp);
+// BS/CP hit spots
+const bsHit = new THREE.Mesh(new THREE.RingGeometry(0,0.18,24),bm(0xff0000,{transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+bsHit.rotation.y=Math.PI/4; bsHit.position.set(0,OA,-0.13); inst.add(bsHit);
+const bsHitGlow = new THREE.Mesh(new THREE.RingGeometry(0.15,0.30,24),bm(0xff0000,{transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+bsHitGlow.rotation.y=Math.PI/4; bsHitGlow.position.set(0,OA,-0.13); inst.add(bsHitGlow);
+const cpHit = new THREE.Mesh(new THREE.RingGeometry(0,0.15,24),bm(0xff0000,{transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+cpHit.rotation.y=Math.PI/4; cpHit.position.set(0,OA,cpZ-0.13); inst.add(cpHit);
+const cpHitGlow = new THREE.Mesh(new THREE.RingGeometry(0.12,0.25,24),bm(0xff0000,{transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+cpHitGlow.rotation.y=Math.PI/4; cpHitGlow.position.set(0,OA,cpZ-0.13); inst.add(cpHitGlow);
+// 5. M1
+const m1Group = new THREE.Group(); m1Group.position.set(0, 0, 5.89); inst.add(m1Group);
+m1Group.add(cyl(0.45,0.5,OA-railTop,M.pg,[0,railTop+(OA-railTop)/2,5]));
+m1Group.add(box(1.2,0.15,1.2,M.pg,[0,railTop,5]));
+m1Group.add(box(1.8,0.4,1.8,M.md,[0,OA-0.2,5]));
+m1Group.add(box(2.4,0.35,2,M.ms,[0,OA-0.05,5.3]));
+m1Group.add(box(0.15,0.8,1.2,M.ms,[-1.25,OA+0.3,5])); m1Group.add(box(0.15,0.8,1.2,M.ms,[1.25,OA+0.3,5]));
+m1Group.add(box(2.8,0.12,1.8,M.ms,[0,OA+0.7,5]));
+const m1Glass=new THREE.Mesh(new THREE.BoxGeometry(2.6,2.6,0.28),mat(0xaac8dd,{r:0.03,m:0,transparent:true,opacity:0.55,envMapIntensity:0.3}));
+m1Glass.position.set(0,OA,3.5); m1Group.add(m1Glass);
+m1Group.add(box(2.5,2.5,0.04,mat(0xdce8f4,{r:0.015,m:0.95,e:2.5}),[0,OA,3.31]));
+m1Group.add(box(2.7,0.12,0.35,M.ms,[0,OA+1.35,3.48])); m1Group.add(box(2.7,0.12,0.35,M.ms,[0,OA-1.35,3.48]));
+m1Group.add(box(0.12,2.7,0.35,M.ms,[-1.35,OA,3.48])); m1Group.add(box(0.12,2.7,0.35,M.ms,[1.35,OA,3.48]));
+m1Group.add(box(2.5,2.5,0.12,M.mirB,[0,OA,3.74])); m1Group.add(cyl(0.3,0.35,0.6,M.md,[0,OA,4.5]));
+m1Group.add(cyl(0.35,0.4,0.7,mat(brass,{r:0.3,m:0.6}),[0,OA-0.7,5.8],[0,0,Math.PI/2]));
+m1Group.add(cyl(0.35,0.4,0.7,mat(brass,{r:0.3,m:0.6}),[0,OA+0.7,5.8],[0,0,Math.PI/2]));
+m1Group.add(cyl(0.3,0.35,0.6,mat(brass,{r:0.3,m:0.6}),[1.4,OA,5],[0,0,Math.PI/2]));
+// 6. M2
+const m2Group = new THREE.Group(); m2Group.position.set(9.3, OA, 0); inst.add(m2Group);
+const m2Coat=new THREE.Mesh(new THREE.BoxGeometry(0.03,2.7,2.7),mat(0xdce8f4,{r:0.015,m:0.95,e:2.5}));
+m2Coat.position.set(0,0,0); m2Group.add(m2Coat);
+const m2Glass=new THREE.Mesh(new THREE.BoxGeometry(0.28,2.8,2.8),mat(0xaac8dd,{r:0.03,m:0,transparent:true,opacity:0.55,envMapIntensity:0.3}));
+m2Glass.position.set(0.16,0,0); m2Group.add(m2Glass);
+m2Group.add(box(0.06,2.7,2.7,M.mirB,[0.38,0,0]));
+m2Group.add(box(0.06,0.1,2.9,M.ms,[0,1.45,0])); m2Group.add(box(0.06,0.1,2.9,M.ms,[0,-1.45,0]));
+m2Group.add(box(0.06,2.9,0.1,M.ms,[0,0,-1.45])); m2Group.add(box(0.06,2.9,0.1,M.ms,[0,0,1.45]));
+m2Group.add(box(3.0,0.3,3.5,M.baseT,[2.5,-OA+0.15,0]));
+m2Group.add(cyl(0.7,0.8,OA-0.5,M.pg,[2.2,-(OA-0.5)/2+0.15,0]));
+m2Group.add(box(2.5,0.2,1.0,M.md,[1.4,-0.55,0])); m2Group.add(box(0.5,0.15,2.0,M.ms,[0.9,-0.55,0]));
+m2Group.add(box(0.4,0.9,0.1,M.ms,[0.9,-0.1,-1.5])); m2Group.add(box(0.4,0.9,0.1,M.ms,[0.9,-0.1,1.5]));
+m2Group.add(box(0.55,0.08,2.2,M.ms,[0.9,0.4,0]));
+// M2 knobs
+m2Group.add(cyl(0.25,0.3,0.8,mat(brass,{r:0.3,m:0.6}),[0.9,-0.65,1.6],[Math.PI/2,0,0]));
+m2Group.add(cyl(0.25,0.3,0.8,mat(brass,{r:0.3,m:0.6}),[0.9,-0.05,1.6],[Math.PI/2,0,0]));
+m2Group.add(cyl(0.35,0.4,0.5,mat(brass,{r:0.3,m:0.6}),[2.2,0,-1.4],[0,0,Math.PI/2]));
+
+// 10. Laser
+inst.add(cyl(1.1,1.15,4.8,M.lb,[0,OA,-7]));
+inst.add(cyl(1.2,1.05,0.35,M.lbz,[0,OA,-4.55])); inst.add(cyl(1.15,0.95,0.4,M.lf,[0,OA,-9.25]));
+for(let z of [-5.8,-6.8,-7.8,-8.8]) inst.add(cyl(1.12,1.12,0.06,mat(0x282828,{r:0.5,m:0.3}),[0,OA,z]));
+inst.add(cyl(0.8,0.8,0.02,mat(0x222226,{r:0.1,m:0.8}),[0,OA,-4.35]));
+inst.add(cyl(0.15,0.2,0.3,mat(0x383838,{r:0.3,m:0.6}),[0,OA+1.15,-8.5]));
+inst.add(cyl(0.15,0.2,0.3,mat(0x383838,{r:0.3,m:0.6}),[0,OA+1.15,-5.5]));
+const apt = new THREE.Mesh(new THREE.RingGeometry(0.04,0.2,24),mat(0xcc2222,{r:0.3,m:0.1,emissive:0xff0000,emissiveIntensity:0.5}));
+apt.position.set(0,OA,-4.32); apt.rotation.y=-Math.PI/2; inst.add(apt);
+const aptCore = new THREE.Mesh(new THREE.CircleGeometry(0.04,12),bm(0xff6644,{transparent:true,opacity:0.6,blending:THREE.AdditiveBlending,depthWrite:false}));
+aptCore.position.set(0,OA,-4.30); aptCore.rotation.y=-Math.PI/2; inst.add(aptCore);
+const glowConeMat = bm(0xff4422,{transparent:true,opacity:0.06,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+const glowCone = new THREE.Mesh(new THREE.ConeGeometry(0.6,1.0,12,1,true),glowConeMat);
+glowCone.position.set(0,OA,-3.8); glowCone.rotation.x=Math.PI/2; inst.add(glowCone);
+inst.add(cyl(1.25,1.1,0.06,mat(0x4a5058,{r:0.3,m:0.6}),[0,OA,-4.72]));
+// 11. Screen — 圆形光屏
+inst.add(box(1.4,0.25,1.4,M.pg,[-8.5,0.2,0]));
+const scrR=1.8;
+const scrBack=new THREE.Mesh(new THREE.CircleGeometry(scrR,48),mat(0x505858,{r:0.5,m:0.3,transparent:true,opacity:0.2,side:THREE.DoubleSide}));
+scrBack.position.set(-8.5,OA,0);scrBack.rotation.y=-Math.PI/2;inst.add(scrBack);
+const scrGlass=new THREE.Mesh(new THREE.CircleGeometry(scrR-0.05,48),mat(0xdce4e0,{r:0.04,m:0,transparent:true,opacity:0.4,side:THREE.DoubleSide}));
+scrGlass.position.set(-8.35,OA,0);scrGlass.rotation.y=Math.PI/2;inst.add(scrGlass);
+
+// ==================== SPOTS & FRINGES ====================
+const FRONT = -8.18;
+const spotGroup = new THREE.Group(); spotGroup.position.set(FRONT,OA,0); inst.add(spotGroup);
+const spot1 = new THREE.Mesh(new THREE.RingGeometry(0,0.40,32),bm(0xff0000,{transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+spot1.rotation.y=-Math.PI/2; spot1.position.set(0,0,0); spotGroup.add(spot1);
+const spot1Glow = new THREE.Mesh(new THREE.RingGeometry(0.35,0.65,32),bm(0xff0000,{transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+spot1Glow.rotation.y=-Math.PI/2; spot1Glow.position.set(0,0,-0.005); spotGroup.add(spot1Glow);
+const spot2 = new THREE.Mesh(new THREE.RingGeometry(0,0.38,32),bm(0xff2222,{transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+spot2.rotation.y=-Math.PI/2; spot2.position.set(0,0,0); spotGroup.add(spot2);
+const spot2Glow = new THREE.Mesh(new THREE.RingGeometry(0.33,0.60,32),bm(0xff2222,{transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+spot2Glow.rotation.y=-Math.PI/2; spot2Glow.position.set(0,0,0.005); spotGroup.add(spot2Glow);
+const ghostSpots = [];
+for(let gi=0; gi<3; gi++){
+  const gs=new THREE.Mesh(new THREE.RingGeometry(0,0.12+0.02*gi,20),bm(0xff3333,{transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+  gs.rotation.y=-Math.PI/2; gs.position.set(0.015,0,0); spotGroup.add(gs); ghostSpots.push({mesh:gs});
+}
+const fringeGroup = new THREE.Group(); fringeGroup.position.set(0,0,0.01); spotGroup.add(fringeGroup);
+// 双层条纹: baseFringes(固定) + moveFringes(缩放,超出基线消失)
+const baseFringes = [], moveFringes = [];
+const baseRadii = [0.0,0.18,0.34,0.48,0.60,0.70,0.79,0.87,0.94,1.00,1.05,1.09,1.12];
+for(let layer=0; layer<2; layer++){
+  const storage = layer===0 ? baseFringes : moveFringes;
+  for(let i=0;i<baseRadii.length;i++){
+    const bright=0.05+0.40*(i%2===0?1:0.25); const hue=0.0+(i/baseRadii.length)*0.04;
+    const color=new THREE.Color().setHSL(hue,0.9,0.3+bright*0.7);
+    const w=(baseRadii[i+1]||baseRadii[i]+0.1)-baseRadii[i]; if(w<0.01)continue;
+    const ring=new THREE.Mesh(new THREE.RingGeometry(baseRadii[i],baseRadii[i]+w*0.6,48),bm(color,{transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+    ring.rotation.y=-Math.PI/2; ring.position.z=0.002*i; fringeGroup.add(ring); storage.push(ring);
+  }
+  const center=new THREE.Mesh(new THREE.RingGeometry(0,0.12,32),bm(0xff8080,{transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+  center.rotation.y=-Math.PI/2; fringeGroup.add(center); storage.push(center);
+}
+
+// ==================== BEAM SYSTEM ====================
+const beamBuild={phase:'idle',timer:0,complete:false};
+class BeamSeg{
+  constructor(s,e,c,w=0.055){
+    this._s=new THREE.Vector3(...s);this._e=new THREE.Vector3(...e);this._c=c;this._w=w;this._u=new THREE.Vector3(0,1,0);this._build();this.progress=0;
+  }
+  _build(){
+    if(this.m){inst.remove(this.m);this.m.geometry.dispose();this.m.material.dispose();}
+    if(this.g){inst.remove(this.g);this.g.geometry.dispose();this.g.material.dispose();}
+    if(this.t){inst.remove(this.t);this.t.geometry.dispose();this.t.material.dispose();}
+    this.d=new THREE.Vector3().copy(this._e).sub(this._s).normalize();this.l=Math.max(0.01,this._s.distanceTo(this._e));
+    const b2=bm(this._c,{transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
+    this.m=new THREE.Mesh(new THREE.CylinderGeometry(this._w,this._w,this.l,24),b2);this.m.quaternion.setFromUnitVectors(this._u,this.d);this.m.visible=false;inst.add(this.m);
+    this.tm=bm(this._c,{transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
+    this.t=new THREE.Mesh(new THREE.SphereGeometry(this._w*2,8,8),this.tm);inst.add(this.t);
+    this.gm=bm(this._c,{transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
+    this.g=new THREE.Mesh(new THREE.CylinderGeometry(this._w*3,this._w*3,this.l,24),this.gm);
+    this.g.quaternion.setFromUnitVectors(this._u,this.d);this.g.visible=false;inst.add(this.g);
+  }
+  upd(s,e){this._s.copy(s);this._e.copy(e);this._build();this.setP(this.progress);}
+  setP(p){p=Math.max(0,Math.min(1,p));this.progress=p;const l=this.l*p;if(p<0.01){this.m.visible=false;this.g.visible=false;this.tm.opacity=0;return;}
+    const m=new THREE.Vector3().copy(this._s).addScaledVector(this.d,l/2);this.m.position.copy(m);this.m.scale.y=p;this.m.visible=true;
+    this.g.position.copy(m);this.g.scale.y=p;this.g.visible=true;const tp=new THREE.Vector3().copy(this._s).addScaledVector(this.d,l);
+    this.t.position.copy(tp);this.tm.opacity=(p>0.01&&p<0.99)?0.7:0;const bo=Math.min(1,p*3);this.m.material.opacity=bo*0.85;this.gm.opacity=bo*0.2;
+  }
+  setO(o){this.m.material.opacity=o*0.85;this.gm.opacity=o*0.2;if(this.t)this.tm.opacity=0;}
+  hide(){this.m.visible=false;this.g.visible=false;this.tm.opacity=0;}
+}
+const bDefs=[
+  {s:[0,OA,-4.3],e:[0,OA,0],c:0xff3333},{s:[0,OA,0.2],e:[0,OA,9.20],c:0xff4444},
+  {s:[0.3,OA,0],e:[9.3,OA,0],c:0xff4444},{s:[0,OA,9.20],e:[0,OA,0.2],c:0xff4444},
+  {s:[9.3,OA,0],e:[0.3,OA,0],c:0xff4444},{s:[-0.3,OA,0],e:[-8.2,OA,0],c:0xff5555},
+];
+const beams=bDefs.map(d=>new BeamSeg(d.s,d.e,d.c));
+const bIdx=[0,1,2,3,4,5];const bSch=[[0,0,0.8],[1,0.75,0.5],[2,0.75,0.7],[3,1.25,0.5],[4,1.45,0.7],[5,2.25,0.8]];
+function crF(pos,c,s=1){
+  const g=new THREE.Mesh(new THREE.SphereGeometry(0.08*s,8,8),bm(c,{transparent:true,opacity:0,blending:THREE.AdditiveBlending}));
+  g.position.set(pos[0],pos[1],pos[2]);inst.add(g);return{m:g,l:0,ml:0.5+Math.random()*0.3};
+}
+function crR(pos,c){
+  const g=new THREE.Mesh(new THREE.RingGeometry(0.01,0.08,24),bm(c,{transparent:true,opacity:0,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));
+  g.position.set(pos[0],pos[1],pos[2]);inst.add(g);return{m:g,l:0,ml:0.6};
+}
+const iPos=[{p:[0,OA,0],c:0xff6644,s:1.2},{p:[0,OA,9.20],c:0xff4444,s:0.9},{p:[9.3,OA,0],c:0xff4444,s:0.9},{p:[0,OA,0],c:0xff6644,s:1.0},{p:[-8.2,OA,0],c:0xff5555,s:1.2}];
+const fObjs=iPos.map(p=>crF(p.p,p.c,p.s));const rObjs=iPos.map(p=>crR(p.p,p.c));
+const hDots=iPos.map((p,i)=>{const d=new THREE.Mesh(new THREE.SphereGeometry(0.06,8,8),bm(p.c,{transparent:true,opacity:0,blending:THREE.AdditiveBlending}));
+d.position.set(p.p[0],p.p[1],p.p[2]);inst.add(d);return d;});
+const pC=120;const pGe=new THREE.BufferGeometry();const pPo=new Float32Array(pC*3);const pDa=[];
+for(let i=0;i<pC;i++){pPo[i*3]=-4;pPo[i*3+1]=OA;pPo[i*3+2]=0;pDa.push({t:Math.random(),spd:0.002+Math.random()*0.004});}
+pGe.setAttribute('position',new THREE.BufferAttribute(pPo,3));
+const pMa=new THREE.PointsMaterial({color:0xff4444,size:0.04,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
+const parts=new THREE.Points(pGe,pMa);inst.add(parts);
+function resetB(){beamBuild.phase='idle';beamBuild.timer=0;beamBuild.complete=false;beams.forEach(b=>{b.setP(0);b.hide();});fObjs.forEach(f=>f.l=-1);rObjs.forEach(r=>r.l=-1);hDots.forEach(d=>d.material.opacity=0);pMa.opacity=0;}
+function startB(){resetB();beamBuild.phase='building';beamBuild.timer=0;}
+function trF(idx){const f=fObjs[idx];if(!f)return;f.l=0.01;f.m.scale.set(1,1,1);f.m.material.opacity=0.8;const r=rObjs[idx];if(!r)return;r.l=0.01;r.m.material.opacity=0.6;}
+
+// ==================== LABELS ====================
+const lblG=new THREE.Group();const lblObjs=[];
+const lblDat=[[0,OA+2.5,0,'分光镜'],[0,OA+2.5,cpZ,'补偿板'],[0,OA+2.5,5.89,'M₁ 固定镜'],
+[9.3,OA+2.5,0,'M₂ 移动镜'],[0,OA+1.5,-7,'激光器'],[-8.2,OA+5.3,0,'干涉屏'],];
+lblDat.forEach(([x,y,z,text])=>{
+  const d=document.createElement('div');d.textContent=text;
+  d.style.cssText='color:rgba(255,255,255,0.4);font-size:11px;font-family:"PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:1px;text-shadow:0 0 15px rgba(0,0,0,0.95);background:rgba(0,0,0,0.25);padding:1px 8px;border-radius:3px;border:1px solid rgba(255,255,255,0.04);pointer-events:none;white-space:nowrap';
+  const l=new CSS2DObject(d);l.position.set(x,y,z);lblG.add(l);lblObjs.push(l);
+});
+inst.add(lblG);
+
+// ==================== STATE ====================
+const state={power:true,beamVis:true,fringe:true,labels:true,cards:true,align:{m1p:50,m1y:50,m2p:50,m2y:50}};
+let m2Pos=0, m2Vis=0, coarseRot=0, fineRot=0;
+let prevCoarseVal=0, prevFineVal=0;
+const readoutDisplay=document.getElementById('readoutDisplay');
+
+
+
+function updateReadout(){
+  const totalMM=prevCoarseVal*0.01+prevFineVal*0.00001;
+  readoutDisplay.textContent=totalMM.toFixed(5)+' mm';
+  readoutDisplay.style.color='rgba(255,255,255,0.6)';
+  const bs=Math.max(0.4,Math.min(1.6,1.0+prevFineVal*0.00001));
+  moveFringes.forEach((m,i)=>{
+    m.scale.set(bs,bs,1);
+    const r=baseRadii[Math.min(i,baseRadii.length-1)]*bs;
+    m.material.opacity=r<=1.12?m.material.opacity:0;
+  });
+}
+
+function updatePos(coarseVal,fineVal){
+  const coarseMM=coarseVal*0.01; coarseRot=coarseVal*0.002;
+  const fineMM=fineVal*0.00001; fineRot=(fineVal/100000)*Math.PI*8;
+  const totalMM=coarseMM+fineMM; const m2Vis=totalMM*0.03;
+  m2Group.position.x=9.3+m2Vis;
+  beams[2].upd(new THREE.Vector3(0.3,OA,0),new THREE.Vector3(9.3+m2Vis,OA,0));
+  beams[4].upd(new THREE.Vector3(9.3+m2Vis,OA,0),new THREE.Vector3(0.3,OA,0));
+  hDots[2].position.x=9.3+m2Vis;if(fObjs[2])fObjs[2].m.position.x=9.3+m2Vis;if(rObjs[2])rObjs[2].m.position.x=9.3+m2Vis;
+  iPos[2].p[0]=9.3+m2Vis;
+  prevCoarseVal=coarseVal;prevFineVal=fineVal;updateReadout();
+}
+
+function updateSpots(){
+  const m1p=(state.align.m1p-50),m1y=(state.align.m1y-50),m2p=(state.align.m2p-50),m2y=(state.align.m2y-50);
+  const m1OY=m1p*-0.040,m1OZ=m1y*-0.040,m2OY=m2p*-0.040,m2OZ=m2y*-0.040;
+  spot1.position.set(0.01,m1OY,m1OZ);spot2.position.set(0.01,m2OY,m2OZ);
+  spot1Glow.position.set(0.01,m1OY,m1OZ);spot2Glow.position.set(0.01,m2OY,m2OZ);
+  ghostSpots.forEach((gs,i)=>{gs.mesh.position.set(0.015,m2OY+(i+1)*0.15,m2OZ+(i+1)*0.15);});
+  const dy=m1OY-m2OY,dz=m1OZ-m2OZ,dist=Math.sqrt(dy*dy+dz*dz);
+  const fringeOp=Math.max(0,Math.min(1,1-(dist-0.2)*1.5));
+  const on=state.power&&beamBuild.complete&&state.beamVis;
+  spot1.material.opacity=on?Math.min(0.95,0.3+dist*1.0):0;spot2.material.opacity=on?Math.min(0.9,0.3+dist*0.9):0;
+  spot1Glow.material.opacity=on?Math.min(0.5,0.15+dist*0.6):0;spot2Glow.material.opacity=on?Math.min(0.45,0.15+dist*0.5):0;
+  ghostSpots.forEach((gs,i)=>{gs.mesh.material.opacity=(dy*dy+dz*dz>0.04&&on)?Math.min(1,dist*(i+1)*0.8)*0.25/(i+1):0;});
+  baseFringes.forEach((f,i)=>{const b=0.05+0.40*(i%2===0?1:0.25);f.material.opacity=on&&state.fringe?b*0.55*fringeOp:0;f.material.needsUpdate=true;});moveFringes.forEach((f,i)=>{const b=0.05+0.40*(i%2===0?1:0.25);f.material.opacity=on&&state.fringe?b*0.55*fringeOp:0;f.material.needsUpdate=true;});
+}
+
+// ==================== UI ====================
+document.getElementById('btnPower').addEventListener('click',(e)=>{state.power=!state.power;e.target.classList.toggle('on');e.target.textContent=state.power?'⚡':'⚡';if(state.power)startB();else{beamBuild.phase='idle';beams.forEach(b=>{b.setP(0);b.hide();});fObjs.forEach(f=>f.l=-1);rObjs.forEach(r=>r.l=-1);hDots.forEach(d=>d.material.opacity=0);pMa.opacity=0;aptCore.material.opacity=0;glowCone.material.opacity=0;bsHit.material.opacity=0;bsHitGlow.material.opacity=0;cpHit.material.opacity=0;cpHitGlow.material.opacity=0;spot1.material.opacity=0;spot2.material.opacity=0;ghostSpots.forEach(g=>g.mesh.material.opacity=0);baseFringes.forEach(f=>f.material.opacity=0);moveFringes.forEach(f=>f.material.opacity=0);}});
+document.getElementById('btnBeam').addEventListener('click',(e)=>{state.beamVis=!state.beamVis;e.target.classList.toggle('on2');if(!state.beamVis&&beamBuild.complete){beams.forEach(b=>b.hide());pMa.opacity=0;hDots.forEach(d=>d.material.opacity=0);}if(state.beamVis&&state.power&&beamBuild.complete)startB();});
+document.getElementById('btnFringe').addEventListener('click',(e)=>{state.fringe=!state.fringe;e.target.classList.toggle('on2');updateSpots();});
+document.getElementById('btnLabels').addEventListener('click',(e)=>{state.labels=!state.labels;e.target.classList.toggle('on');lblObjs.forEach(l=>{l.element.style.opacity=state.labels?'1':'0';});});
+document.getElementById('btnCards').addEventListener('click',(e)=>{state.cards=!state.cards;e.target.classList.toggle('on');document.querySelectorAll('.card').forEach(el=>{el.style.opacity=state.cards?'1':'0';});});
+document.getElementById('btnReset').addEventListener('click',()=>{cam.position.set(14,10,16);controls.target.set(0,OA-0.5,0);controls.update();});
+document.getElementById('coarseSlider').addEventListener('input',(e)=>{const cVal=parseInt(e.target.value);const fVal=parseInt(document.getElementById('fineSlider').value);updatePos(cVal,fVal);});
+	document.getElementById('fineSlider').addEventListener('input',(e)=>{const fVal=parseInt(e.target.value);const cVal=parseInt(document.getElementById('coarseSlider').value);updatePos(cVal,fVal);});
+
+
+['m1Pitch','m1Yaw','m2Pitch','m2Yaw'].forEach(id=>{document.getElementById(id).addEventListener('input',(e)=>{const v=parseInt(e.target.value);if(id==='m1Pitch')state.align.m1p=v;else if(id==='m1Yaw')state.align.m1y=v;else if(id==='m2Pitch')state.align.m2p=v;else if(id==='m2Yaw')state.align.m2y=v;updateSpots();});});
+
+// 标签拖拽
+let dragCard=null,dragCX=0,dragCY=0;
+document.querySelectorAll('.card').forEach(el=>{
+  el.style.cursor='grab';el.style.pointerEvents='auto';
+  el.addEventListener('pointerdown',(e)=>{e.stopPropagation();dragCard=el;dragCX=e.clientX-parseFloat(el.dataset.dx||0);dragCY=e.clientY-parseFloat(el.dataset.dy||0);el.style.cursor='grabbing';controls.enabled=false;});
+});
+document.addEventListener('pointermove',(e)=>{
+  if(!dragCard)return;
+  dragCard.dataset.dx=e.clientX-dragCX;dragCard.dataset.dy=e.clientY-dragCY;
+});
+document.addEventListener('pointerup',()=>{if(dragCard){dragCard.style.cursor='grab';dragCard=null;controls.enabled=true;}});
+
+startB();updateSpots();updateReadout();
+
+// ==================== ANIMATION ====================
+let time=0;
+function animate(){
+  requestAnimationFrame(animate);time+=0.016;const dt=0.016;
+  if(beamBuild.phase==='building'){
+    beamBuild.timer+=dt;bSch.forEach(([idx,st,dur])=>{const lt=(beamBuild.timer-st)/dur;if(lt>=1)beams[idx].setP(1);else if(lt>0)beams[idx].setP(lt);});
+    if(beamBuild.timer>0.78&&beamBuild.timer<0.82)trF(0);if(beamBuild.timer>1.23&&beamBuild.timer<1.27)trF(1);
+    if(beamBuild.timer>1.43&&beamBuild.timer<1.47)trF(2);if(beamBuild.timer>1.73&&beamBuild.timer<1.77)trF(3);
+    if(beamBuild.timer>2.13&&beamBuild.timer<2.17)trF(3);if(beamBuild.timer>3.0&&beamBuild.timer<3.1)trF(4);
+    if(beamBuild.timer>3.2&&!beamBuild.complete){beamBuild.phase='complete';beamBuild.complete=true;hDots.forEach(d=>d.material.opacity=0.5);pMa.opacity=0.3;bsHit.material.opacity=0.8;bsHitGlow.material.opacity=0.4;cpHit.material.opacity=0.7;cpHitGlow.material.opacity=0.35;updateSpots();}
+  }
+  fObjs.forEach(f=>{if(f.l>0){f.l+=dt;const p=f.l/f.ml;if(p<1){const s=1+p*3;f.m.scale.set(s,s,s);f.m.material.opacity=0.8*(1-p);}else{f.l=-1;f.m.material.opacity=0;}}});
+  rObjs.forEach(r=>{if(r.l>0){r.l+=dt;const p=r.l/r.ml;if(p<1){const s=1+p*5;r.m.scale.set(s,s,s);r.m.material.opacity=0.6*(1-p);}else{r.l=-1;r.m.material.opacity=0;}}});
+  if(beamBuild.complete&&state.power&&state.beamVis){
+    beams.forEach((b,i)=>{if(i===0) b.setO(0.55+0.25*Math.sin(time*1.5));else if(i<5) b.setO(0.2+0.15*Math.sin(time*1.2+i*0.7));else b.setO(0.25+0.18*Math.sin(time*1.3));});
+    hDots.forEach((d,i)=>{d.material.opacity=0.3+0.25*Math.sin(time*1.8+i*1.2);});
+    apt.material.emissiveIntensity=0.4+0.4*Math.sin(time*1.8);aptCore.material.opacity=0.4+0.3*Math.sin(time*1.8);
+    bsHit.material.opacity=0.6+0.3*Math.sin(time*1.6);bsHitGlow.material.opacity=0.3+0.15*Math.sin(time*1.6);
+    cpHit.material.opacity=0.5+0.25*Math.sin(time*1.4);cpHitGlow.material.opacity=0.25+0.15*Math.sin(time*1.4);
+    glowCone.material.opacity=0.04+0.04*Math.sin(time*1.8);
+  }else if(beamBuild.phase==='building'){apt.material.emissiveIntensity=0.3+0.5*Math.sin(time*3);}
+  if(beamBuild.complete&&state.power&&state.beamVis){
+    const p=parts.geometry.attributes.position.array;
+    for(let i=0;i<pC;i++){const d=pDa[i];d.t+=d.spd;if(d.t>1)d.t=0;const t=d.t;
+      if(t<0.14){const lt=t/0.14;p[i*3]=Math.sin(lt*30+i)*0.04;p[i*3+1]=OA+Math.cos(lt*25+i)*0.035;p[i*3+2]=-4.3+lt*4.3;}
+      else if(t<0.28){const lt=(t-0.14)/0.14;p[i*3]=Math.sin(lt*20+i)*0.03;p[i*3+1]=OA+Math.cos(lt*15+i)*0.03;p[i*3+2]=lt*9.2;}
+      else if(t<0.42){const lt=(t-0.28)/0.14;p[i*3]=Math.sin((1-lt)*20+i)*0.03;p[i*3+1]=OA+Math.cos((1-lt)*15+i)*0.03;p[i*3+2]=9.2-lt*9.0;}
+      else if(t<0.56){const lt=(t-0.42)/0.14;p[i*3]=lt*9.5;p[i*3+1]=OA+Math.sin(lt*20+i)*0.035;p[i*3+2]=Math.cos(lt*18+i)*0.035;}
+      else if(t<0.70){const lt=(t-0.56)/0.14;p[i*3]=9.5-lt*9.2;p[i*3+1]=OA+Math.sin((1-lt)*20+i)*0.035;p[i*3+2]=Math.cos((1-lt)*18+i)*0.035;}
+      else{const lt=(t-0.70)/0.30;p[i*3]=-lt*8.2;p[i*3+1]=OA+Math.sin(lt*16+i)*0.035;p[i*3+2]=Math.cos(lt*14+i)*0.035;}
+    }parts.geometry.attributes.position.needsUpdate=true;
+  }
+  if(beamBuild.complete&&state.power&&state.fringe){
+    const off=0.02+0.03*Math.sin(time*0.3);
+    baseFringes.forEach((f,i)=>{
+      const b=0.05+0.40*((i+Math.round(off*5))%2===0?1:0.25);
+      const dy=spot1.position.y-spot2.position.y,dz=spot1.position.z-spot2.position.z;
+      const dist=Math.sqrt(dy*dy+dz*dz);
+      f.material.opacity=b*0.55*Math.max(0,Math.min(1,1-dist*1.5));f.material.needsUpdate=true;
+    });
+    const bs=Math.max(0.4,Math.min(1.6,1.0+prevFineVal*0.00001));
+    moveFringes.forEach((f,i)=>{
+      f.scale.set(bs,bs,1);
+      const r=baseRadii[Math.min(i,baseRadii.length-1)]*bs;
+      const clip=r<=1.12?1.0:Math.max(0,1.0-(r-1.12)*3);
+      const b=0.05+0.40*((i+Math.round(off*5))%2===0?1:0.25);
+      const dy=spot1.position.y-spot2.position.y,dz=spot1.position.z-spot2.position.z;
+      const dist=Math.sqrt(dy*dy+dz*dz);
+      f.material.opacity=b*0.55*Math.max(0,Math.min(1,1-dist*1.5))*clip;
+      f.material.needsUpdate=true;
+    });
+  }
+  controls.update();renderer.render(scene,cam);labelRenderer.render(scene,cam);
+  // 组件标注跟随
+  {
+    const cardData=[
+      {id:'cardA',pos:new THREE.Vector3(0,OA,0),dx:0,dy:-110},
+      {id:'cardB',pos:new THREE.Vector3(0,OA,cpZ),dx:-60,dy:-110},
+      {id:'cardM1',pos:new THREE.Vector3(0,OA,3.5+5.89),dx:-80,dy:-110},
+      {id:'cardM2',pos:new THREE.Vector3(9.3,OA,0),dx:30,dy:-110},
+      {id:'cardScreen',pos:new THREE.Vector3(-8.2,OA,0),dx:-70,dy:-40},
+      {id:'cardLaser',pos:new THREE.Vector3(0,OA,-6),dx:-60,dy:-100},
+    ];
+    const w=renderer.domElement.clientWidth||innerWidth,h=renderer.domElement.clientHeight||innerHeight;
+    const svg=document.getElementById('arrowSvg');
+    let svgContent='';
+    cardData.forEach((c,i)=>{
+      const v=c.pos.clone().project(cam);
+      const sx=(v.x*0.5+0.5)*w,sy=(-v.y*0.5+0.5)*h;
+      if(v.z>1)return;
+      const el=document.getElementById(c.id);
+      // 如果有用户设置的偏移量，使用用户偏移
+      const udx=parseFloat(el.dataset.dx)||0,udy=parseFloat(el.dataset.dy)||0;
+      const ox=sx+c.dx+udx,oy=sy+c.dy+udy;
+      el.style.left=ox+'px';el.style.top=oy+'px';
+      if(state.cards) el.style.opacity='1';
+      const topY=oy+30;
+      svgContent+=`<line x1="${ox}" y1="${topY}" x2="${sx}" y2="${sy}" stroke="rgba(140,200,240,0.25)" stroke-width="1.5" stroke-dasharray="4,4"/>`;
+    });
+    svg.innerHTML=svgContent;
+  }
+}
+animate();
+window.addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);labelRenderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>
